@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Espace privé</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Espace privé"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#1B142C">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<style>html,body{overscroll-behavior:none;background:#1B142C;-webkit-text-size-adjust:100%}body{position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}input,textarea{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}</style>
+<link rel="manifest" href="./manifest.json">
+<style>
+*{box-sizing:border-box}body{margin:0;display:flex;align-items:center;justify-content:center;padding:28px;color:#fff;font:400 17px/1.45 -apple-system,system-ui,sans-serif;background:radial-gradient(ellipse at 50% 38%,#6A4F80,#33264D 48%,#171125 92%)}
+main{width:100%;max-width:350px;text-align:center}img{width:92px;height:92px;border-radius:22px;box-shadow:0 18px 30px -10px rgba(0,0,0,.6)}h1{font-size:27px;margin:18px 0 6px}p{margin:0 0 18px;color:#DAD0E4}
+input{width:100%;height:54px;border-radius:18px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.28);color:#fff;text-align:center;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+button{width:100%;height:54px;margin-top:12px;border:0;border-radius:27px;color:#fff;font:600 17px -apple-system,system-ui,sans-serif;background:linear-gradient(120deg,#C8735F,#7A4E9C)}button:disabled{opacity:.6}
+#m{min-height:26px;margin-top:14px}progress{width:100%;accent-color:#E2A2B3}[hidden]{display:none}
+</style></head><body><main><img src="./icon-180.png" alt=""><h1>Espace privé</h1>
+<p id="i" hidden>Touchez Partager, puis « Sur l’écran d’accueil », et donnez le nom de votre choix. Ouvrez ensuite l’icône et entrez votre code.</p>
+<form id="f" hidden><label for="c"><p>Entrez votre code.</p></label><input id="c" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"><button id="b">Ouvrir</button></form>
+<progress id="p" max="1" value="0" hidden></progress><p id="m" role="status"></p></main>
+<script>
+(async()=>{const $=i=>document.getElementById(i),say=t=>{$('m').textContent=t};
+if(!('serviceWorker'in navigator)||!crypto.subtle){say('Ouvrez cette page dans Safari, hors navigation privée.');return}
+const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('lock',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const kv=async(mode,f)=>{const d=await db();return new Promise((ok,no)=>{const x=d.transaction('k',mode),q=f(x.objectStore('k'));x.oncomplete=()=>{d.close();ok(q.result)};x.onerror=()=>no(x.error)})};
+const ask=()=>{const home=navigator.standalone||matchMedia('(display-mode: standalone)').matches;$('i').hidden=home||!/iPhone|iPad/.test(navigator.userAgent);$('f').hidden=false};
+const enter=async key=>{ // Télécharge tout, chiffré, pour marcher ensuite sans réseau.
+  $('f').hidden=$('i').hidden=true;$('p').hidden=false;say('Préparation…');
+  const raw=new Uint8Array(await(await fetch('./d/index.bin',{cache:'no-store'})).arrayBuffer()),list=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12)},key,raw.subarray(12))));
+  const cache=await caches.open('files'),todo=Object.values(list.files),total=todo.reduce((n,f)=>n+f.s,0);let done=0,next=0;
+  await cache.put('./d/index.bin',new Response(raw));
+  await Promise.all(Array.from({length:4},async()=>{while(next<todo.length){const f=todo[next++],u='./d/'+f.n;if(!await cache.match(u)){const r=await fetch(u);if(!r.ok)throw new Error('réseau');await cache.put(u,r)}done+=f.s;$('p').value=done/total}}));
+  await Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error('installation')),15000))]);if(!navigator.serviceWorker.controller)await new Promise(ok=>{navigator.serviceWorker.addEventListener('controllerchange',ok,{once:true});setTimeout(ok,3000)});
+  const tries=+(sessionStorage.getItem('t')||0);if(tries>2){say('Fermez puis rouvrez cette page.');return}sessionStorage.setItem('t',tries+1);location.reload()};
+try{await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});const key=await kv('readonly',s=>s.get('key'));
+  if(key){try{await enter(key);return}catch(e){if(e.name==='OperationError')await kv('readwrite',s=>s.delete('key'));else throw e}}ask()}catch(e){ask();say('Vérifiez votre connexion, puis réessayez.')}
+$('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;say('Vérification…');sessionStorage.removeItem('t');
+  try{const L=await(await fetch('./d/lock.json',{cache:'no-store'})).json(),code=$('c').value.toUpperCase().replace(/[^A-Z0-9]/g,''),salt=Uint8Array.from(atob(L.salt),c=>c.charCodeAt(0));
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']),key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:L.n},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    const raw=new Uint8Array(await(await fetch('./d/index.bin',{cache:'no-store'})).arrayBuffer());
+    try{await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12)},key,raw.subarray(12))}catch{say('Ce code n’est pas le bon.');$('b').disabled=false;return}
+    await kv('readwrite',s=>s.put(key,'key'));await enter(key)}catch(x){$('p').hidden=true;$('f').hidden=false;$('b').disabled=false;say('Vérifiez votre connexion, puis réessayez.')}};
+})();
+</script></body></html>
